@@ -112,6 +112,11 @@ Grafana : [http://localhost:3000](http://localhost:3000) (`admin` /
 premiers panneaux : [`docs/00_architecture.md`](docs/00_architecture.md)
 "Pile d'observabilité".
 
+Séquence complète d'un panneau Grafana, de la requête `/metrics` réelle
+jusqu'à la réponse `query_range` affichée (CollectorRegistry côté client,
+TSDB côté serveur) :
+[`docs/diagrams/sequence/graphana_prometheus_question_response_structures.png`](docs/diagrams/sequence/graphana_prometheus_question_response_structures.png).
+
 ## Garde-fous (juge-LLM, F5)
 
 `servir-metriques` fait aussi évaluer chaque diagnostic par un
@@ -120,8 +125,11 @@ forme uniquement, jamais l'exactitude clinique). Il faut un second
 `llama-server` séparé de celui de chsa-triage :
 
 ```bash
+wget -P models/juge-qwen2.5-1.5b \
+    https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf
+
 LD_LIBRARY_PATH=<dossier-llama.cpp> <dossier-llama.cpp>/llama-server \
-    -m <modele-juge>.gguf --port 8001 -c 1024 -t 2 --no-webui --host 0.0.0.0
+    -m models/juge-qwen2.5-1.5b/qwen2.5-1.5b-instruct-q4_k_m.gguf --port 8001 -c 1024 -t 2 --no-webui --host 0.0.0.0
 
 uv run evaluer-qualite      # ponctuel, ou déjà inclus dans servir-metriques
 ```
@@ -173,6 +181,44 @@ et [`docs/diagrams/mapa_metricas_triage.svg`](docs/diagrams/mapa_metricas_triage
 uv run pytest -q
 uv run ruff check src/
 ```
+
+## Verifications
+
+```bash
+echo "=== Grafana (3000) ==="
+curl -s http://localhost:3000/api/health; echo
+
+echo "=== Prometheus (9090) ==="
+curl -s http://localhost:9090/-/healthy; echo
+
+
+echo "=== servir-metriques staging1 (9200) ==="
+curl -s http://127.0.0.1:9200/metrics | head -3; echo
+  
+echo "=== servir-metriques staging2 (9201) ==="
+curl -s http://127.0.0.1:9201/metrics | head -3; echo
+
+
+echo "=== llama-server juez (8001) ==="
+curl -s http://127.0.0.1:8001/health; echo
+
+
+echo "=== API m14 staging1 (7860) ==="
+curl -s http://127.0.0.1:7860/sante; echo
+
+
+echo "=== llama-server staging1, modelo (8080) ==="
+curl -s http://127.0.0.1:8080/health; echo
+
+```
+
+
+```bash
+curl -s http://localhost:9090/api/v1/targets \
+  | python3 -c "import json,sys; [print(t['scrapeUrl'], t['health']) for t in json.load(sys.stdin)['data']['activeTargets']]"
+
+```
+
 
 ## Auteur
 

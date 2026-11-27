@@ -20,3 +20,6 @@ data/
 
 # Poids de modèles (telechargés, jamais committés)
 models/
+
+# Notes de préparation personnelles (soutenance, mentor...), jamais du contenu de projet
+docs/notes/
